@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 (release candidate, 2026-12-13)
+
+- **3D preview** before you build: the box's real terrain in 3D, a height slider, spin, and the chosen airbases as
+  pins.
+- **Smaller downloads:** every build also packs a `.nomapz` (NOCustomMaps 1.4 or later), about half the size of
+  the `.nomap`; Install uses it. Both files of one build have the same name in the game, so missions work with either.
+- **Detail:** Showcase, Balanced or Light, or sliders for trees and town buildings. A meter shows what a box can
+  weigh (download, load time, memory to build) and warns about the loader's 200 km advisory and mod-manager
+  downloads above about 1 GB. Boxes up to 399 km (the loader's limit is 400 km).
+- **Publish kit:** one button makes a release zip with its SHA-256, a mod-manager listing file, a cover picture and
+  the steps to publish.
+- Map engine: a highway that runs past an airfield stays connected (US-95 at Creech was cut in two); a box with no sea
+  never gets one (Death Valley, below sea level and running to the map's edge, was filled as an ocean inlet; the
+  land is now lifted so it keeps its real depth); desert scrub and sparse grassland are painted as dry ground,
+  with grass blades only on farmland and wetland (the Nevada desert came out green); road networks over the
+  loader's 100,000-record limit leave out their shortest minor roads instead of every road.
+- No sea in the box: the 500 MB ship-traffic download and ship lanes are skipped.
+
 ## 0.1.0 (2026-11-07)
 
 - Island and coast maps keep their buildings. When part of the map was open sea, every building was lost

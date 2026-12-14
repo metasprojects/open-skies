@@ -182,6 +182,12 @@ def build_map(job, build: Path, out: Path) -> Path:
         final = out / nomap.name
         final.unlink(missing_ok=True)
         nomap.replace(final)
+        # the same build uncompressed, for the .nomapz the next stage packs (MapBuilder writes it to raw/)
+        raw = tmp_out / "raw" / nomap.name
+        if raw.exists():
+            (out / "raw").mkdir(exist_ok=True)
+            (out / "raw" / nomap.name).unlink(missing_ok=True)
+            raw.replace(out / "raw" / nomap.name)
         shutil.rmtree(tmp_out, ignore_errors=True)
         return final
     raise explain_failure(p.returncode, text, log)

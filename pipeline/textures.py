@@ -107,16 +107,30 @@ def splats(geo, h, cover4, b):
     built = (lc == 50).astype(np.float32)
     rock = np.clip(np.isin(lc, (60, 70, 100)) + steep + high + 0.5 * built, 0, 1).astype(np.float32)
     free = 1 - rock
-    layers = {
-        "rock": rock,
-        "lush": np.isin(lc, (10, 95)) * free,
-        "fields": (lc == 40) * free,
-        "grass": (np.isin(lc, (20, 30, 80, 90)) + 0.5 * built) * free,
-    }
+    desert = geo.cfg.get("bareGround", "rock") == "desert"
+    if desert:
+        # Desert shrub and sparse grassland (WorldCover 20, 30: a third of Nevada) are dry ground, not lawn: the
+        # game's grass texture and grass blades turned the Nevada desert green around Area 51 and in the test
+        # craters (studio flyover, 2026-12-13). They get the rock and fields textures; green only where it is green.
+        dry = np.isin(lc, (20, 30)).astype(np.float32) * free
+        layers = {
+            "rock": np.clip(rock + 0.65 * dry, 0, 1),
+            "lush": np.isin(lc, (10, 95)) * free,
+            "fields": (lc == 40) * free + 0.35 * dry,
+            "grass": (np.isin(lc, (80, 90)) + 0.5 * built) * free,
+        }
+    else:
+        layers = {
+            "rock": rock,
+            "lush": np.isin(lc, (10, 95)) * free,
+            "fields": (lc == 40) * free,
+            "grass": (np.isin(lc, (20, 30, 80, 90)) + 0.5 * built) * free,
+        }
     total = sum(layers.values()) + 1e-6
     for k, w in layers.items():
         save_u8(ndimage.gaussian_filter(np.where(land, w / total, 0).astype(np.float32), 0.8), b / f"splat_{k}.png")
-    gm = np.where(land, (np.isin(lc, (20, 30, 90)) + (lc == 40)) * free * 0.25, 0).astype(np.float32)
+    blades = np.isin(lc, (90,)) + (lc == 40) if desert else np.isin(lc, (20, 30, 90)) + (lc == 40)
+    gm = np.where(land, blades * free * 0.25, 0).astype(np.float32)
     save_u8(ndimage.gaussian_filter(gm, 0.6), b / "grass_mask.png")
     shares = {n: float((lc[land] == c).mean()) for n, c in (("tree", 10), ("crop", 40), ("built", 50), ("grass", 30))}
     print("land cover on land:", {k: f"{v*100:.0f}%" for k, v in shares.items()})

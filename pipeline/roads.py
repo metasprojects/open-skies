@@ -401,8 +401,12 @@ def build_pieces(seg, pads, terr, half, fade):
     drop |= out[:-1] | out[1:]
     mx, mz = (QX[:-1] + QX[1:]) / 2, (QZ[:-1] + QZ[1:]) / 2
     pad = np.full(nq - 1, -1, np.int8)
+    # A highway past an airfield stays a highway: motorway, trunk and primary stretches inside a pad's flat
+    # rectangle are kept in the network (only a runway crossing drops them). 2026-12-13: US-95 runs along Creech
+    # AFB inside its pad, and cutting it split the main road between Las Vegas and Mercury: columns detoured 208 km.
+    major_iv = seg["cls"][Qsid[:-1]] <= 2
     for kpad, p in enumerate(pads):
-        pad[(pad < 0) & in_pad(p, mx, mz)] = kpad
+        pad[(pad < 0) & in_pad(p, mx, mz) & ~major_iv] = kpad
         drop |= on_runway(p, mx, mz)
     tm = terr(mx, mz)
     # In the band where the map edge fades into the sea, nothing below water survives (not even bridges).
@@ -845,6 +849,27 @@ def make_records(P, A, sel):
     return out
 
 
+def fit_records(recs, limit=int(MAX_RECORDS * 0.97)):
+    """Keep the network under the loader's record limit (100,000; dense cities like Las Vegas or Belgium's go over).
+    The shortest minor-road records (game class "other": secondary and smaller) go first, then the shortest primary
+    ones; motorways and trunk roads are always kept. A record that leaves a dead end is harmless to the AI.
+    Returns (records, note or "")."""
+    if len(recs) <= limit:
+        return recs, ""
+    length = [float(r["s"][-1]) for r in recs]
+    order = sorted(range(len(recs)), key=lambda i: (-recs[i]["gcl"], length[i]))   # class 3 first, shortest first
+    drop = set()
+    for i in order:
+        if len(recs) - len(drop) <= limit:
+            break
+        if recs[i]["gcl"] >= 2:                                                    # primary or other
+            drop.add(i)
+    kept = [r for i, r in enumerate(recs) if i not in drop]
+    km = sum(length[i] for i in drop) / 1000
+    return kept, (f"fitted under the loader's limit: {len(drop):,} short minor-road records ({km:,.0f} km) left out, "
+                  f"{len(kept):,} kept")
+
+
 def orient_runs(recs):
     """startAlong: metres of road before each record along the run of records it continues
     (through nodes where exactly two records meet); records are flipped to run one way."""
@@ -1157,6 +1182,10 @@ def main(cfg_path, build_dir, overture_dir=None):
     sel, report = select(P, A, pads, towns, ports, groups)
 
     recs = make_records(P, A, sel)
+    recs, fit = fit_records(recs)
+    if fit:
+        log(fit)
+        report["fitted"] = fit
     runs = orient_runs(recs)
     log(f"{len(recs):,} records in {runs:,} runs")
     nodey, n_free = node_heights(recs, terr)

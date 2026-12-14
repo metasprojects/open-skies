@@ -96,7 +96,8 @@ def install_map(mid: str) -> dict:
                            "Close the game first: it keeps the map files open. Then press Install again.")
     if _COPY["running"]:
         raise InstallError("Already installing a map.")
-    src = paths.OUT / mid / f"{mid}.nomap"
+    # The .nomapz when the build made one (half the size, NOCustomMaps 1.4+); both forms register under one name.
+    src = paths.OUT / mid / (info.get("file") or f"{mid}.nomap")
     dest_dir = paths.maps_dir(game)
     need = src.stat().st_size / 2**30 + 0.2
     if paths.free_gb(dest_dir) < need:
@@ -106,7 +107,7 @@ def install_map(mid: str) -> dict:
     def work():
         try:
             dest_dir.mkdir(parents=True, exist_ok=True)
-            tmp = dest_dir / f"{mid}.nomap.openskies-part"
+            tmp = dest_dir / f"{src.name}.openskies-part"
             total = src.stat().st_size
             copied = 0
             with open(src, "rb") as a, open(tmp, "wb") as b:
@@ -117,10 +118,11 @@ def install_map(mid: str) -> dict:
                     b.write(buf)
                     copied += len(buf)
                     _COPY["percent"] = round(100 * copied / total)
-            # An older .nomapz of the same map would register under the same id: the new build replaces it.
-            for old in (dest_dir / f"{mid}.nomapz",):
-                old.unlink(missing_ok=True)
-            final = dest_dir / f"{mid}.nomap"
+            # The other form of the same map would register under the same id: the new build replaces it.
+            for old in (dest_dir / f"{mid}.nomapz", dest_dir / f"{mid}.nomap"):
+                if old.name != src.name:
+                    old.unlink(missing_ok=True)
+            final = dest_dir / src.name
             final.unlink(missing_ok=True)
             tmp.replace(final)
             mdir = paths.missions_dir()

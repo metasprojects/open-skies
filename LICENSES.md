@@ -25,6 +25,8 @@ MIT, copyright (c) 2026 Meta. See `LICENSE.txt`.
   (1.4.2) from GitHub and checks its fingerprint; Open Skies follows its map format and naming rules.
 - **BepInEx** (LGPL-2.1): the mod loader. Setup downloads the official release (5.4.23.4) and checks it.
 - **Leaflet** 1.9.4 (BSD-2-Clause, (c) Volodymyr Agafonkin): bundled in `static/vendor/leaflet` with its licence.
+- **Brotli** 1.2.1 (MIT, (c) the Brotli authors): installed by Setup from PyPI, packs the .nomapz download.
+- **three.js** r187 (MIT, (c) 2010-2026 three.js authors): bundled in `static/vendor/three` (`three.module.js`, `three.core.js`, `OrbitControls.js`) with its licence, for the 3D preview.
 - **Unity** 2022.3.62f2: installed through Unity Hub under the player's own free Unity licence. Not bundled.
 - **Python** 3.13.7 (PSF License): setup downloads the official python.org build (published as a NuGet package).
 - Python packages (installed by setup, not bundled): Flask, pywebview, requests, NumPy, SciPy, rasterio/GDAL,

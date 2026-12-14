@@ -24,6 +24,7 @@ from mapgeo import MapGeo
 SEA_MAX_DEPTH = 70.0
 SEA_DEPTH_PER_KM = 4.0
 SHORE_MIN_HEIGHT = 0.6
+BASIN_MIN_DEPTH = 10.0       # inland ground deeper than this below sea level is kept by lifting the land (no-sea maps)
 SHORE_MIN_DEPTH = 1.5
 SEA_FLOOR_CAP = 600.0
 
@@ -66,7 +67,23 @@ def shape_sea(h, pitch_ground, bathy=None, real_shallows=False, shore=None):
     edge_labels = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
     sea = np.isin(labels, edge_labels[edge_labels > 0])
     del labels, wet
+    # A box with no sea in its land cover (the build sets openSkies.noSea; Nevada: 99.8% land) has no sea, even
+    # where a basin below sea level runs out to the map's edge: Death Valley reaches Nevada's southern border and
+    # was filled as an ocean inlet (2026-12-13). The land is lifted instead, below.
+    if isinstance(shore, dict) and (shore.get("openSkies") or {}).get("noSea"):
+        sea[:] = False
     land = ~sea
+    # Inland basins below sea level (Death Valley, the Dead Sea, polders) would otherwise be flattened to the
+    # shore height below. On a map with no real sea (the edge fade makes the only coast) the whole land is
+    # lifted instead, so the basin keeps its depth; with a real coast that would raise cliffs, so it is not done.
+    # map.json "keepBasins": false turns it off.
+    lift = 0.0
+    if shore.get("keepBasins", True) if isinstance(shore, dict) else True:
+        inland_low = float(h[land].min()) if land.any() else 0.0
+        if inland_low < -BASIN_MIN_DEPTH and not sea.any():
+            lift = -inland_low + 2 * SHORE_MIN_HEIGHT
+            h = h + np.float32(lift)
+            print(f"inland basin down to {inland_low:.0f} m and no sea: land lifted {lift:.0f} m to keep it")
     dist_km = ndimage.distance_transform_edt(sea).astype(np.float32)
     dist_km *= np.float32(pitch_ground / 1000.0)
     # Shore profile: 1 m at the coast, deepening per km offshore. map.json can steepen it ("shoreSlope" m per km,

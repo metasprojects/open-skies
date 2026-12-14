@@ -55,6 +55,7 @@ STAGES = [
     ("sealanes", "Ship lanes", False, 3),
     ("manifest", "Map details and credits", True, 1),
     ("unity", "Making the map file in Unity", True, 35),
+    ("pack", "Packing the download (.nomapz)", True, 4),
     ("mission", "Missions", True, 1),
 ]
 LABEL = {k: label for k, label, _, _ in STAGES}
@@ -110,6 +111,30 @@ def display_name(name: str) -> str:
     return s or "Open Skies map"
 
 
+# Detail presets: the most trees and town buildings the map may carry (trees.py "treeMax", cities.py "cityMax").
+# Showcase is what Open Skies 0.1 always built; Balanced runs better on mid-range PCs (a Steam thread praised
+# Swiss Alps, 65k buildings, as the only community map that runs well); Light is for big boxes and slow PCs.
+DETAIL = {"light": {"trees": 900_000, "buildings": 25_000},
+          "balanced": {"trees": 1_700_000, "buildings": 45_000},
+          "showcase": {"trees": 2_600_000, "buildings": 60_000}}
+MAX_TREES, MAX_BUILDINGS = 3_000_000, 80_000
+
+
+def detail_caps(req: dict) -> dict:
+    """The preset (default showcase), or the two sliders when the page sends them (trees, buildings: 0-100 % of
+    the most Open Skies allows)."""
+    d = str(req.get("detail") or "showcase").lower()
+    caps = dict(DETAIL.get(d, DETAIL["showcase"]))
+    if req.get("treesPct") is not None:
+        caps["trees"] = int(MAX_TREES * max(0.0, min(100.0, float(req["treesPct"]))) / 100)
+        d = "custom"
+    if req.get("buildingsPct") is not None:
+        caps["buildings"] = int(MAX_BUILDINGS * max(0.0, min(100.0, float(req["buildingsPct"]))) / 100)
+        d = "custom"
+    caps["detail"] = d
+    return caps
+
+
 def make_config(req: dict, picked: list[dict], game_hash: str) -> dict:
     name = display_name(req["name"])
     mid = sanitise_id(name)
@@ -118,6 +143,7 @@ def make_config(req: dict, picked: list[dict], game_hash: str) -> dict:
     must = {a["short"]: [a["lat"], a["lon"]] for a in picked}
     main = max(picked, key=lambda a: a["runwayFt"])
     cam = round(min(20000.0, tiles * 5120 / 2 * 0.6))      # the menu camera, kept well inside small maps
+    caps = detail_caps(req)
     return {
         "mapId": mid, "displayName": name, "version": "1.0.0",
         "author": airports.ascii_name(req.get("author") or "Open Skies", 40) or "Open Skies",
@@ -131,14 +157,51 @@ def make_config(req: dict, picked: list[dict], game_hash: str) -> dict:
         "mustInclude": must,
         "closeups": {"main": [main["lat"], main["lon"]]},
         "openSkies": {"shipLanes": bool(req.get("shipLanes", True)), "app": paths.APP_VERSION},
+        "detail": caps["detail"], "treeMax": caps["trees"], "cityMax": caps["buildings"],
     }
+
+
+# Size model (2026-12-13, from the PC builds). Terrain meshes are 94% of a map file and scale with LAND tiles: Nevada
+# 45 tiles, all land: 2,061 MB (1.02 MB a tile); Swiss Alps 39 tiles: 1,483 MB (0.97); Crete 51 tiles, ~30% land:
+# 558 MB; Malta 21 tiles, mostly sea: 55 MB. Before the build the land share is unknown, so the meter shows the
+# all-land worst case; open sea comes out much lighter. Trees and towns add little (Nevada: 11 MB of trees).
+EST_TERRAIN_MB = 1.0              # per land tile (5.12 km square): meshes at three levels of detail + collision
+EST_TREE_MB_PER_M = 5.0           # per million trees (Nevada: 11 MB)
+EST_TOWN_MB_PER_K = 0.05          # per thousand town buildings (placements only; their meshes are the game's)
+EST_PACKED = 0.46                 # .nomapz / .nomap (Swiss Alps 0.4.0: 671 / 1483 MB = 0.45)
+EST_LOAD_BASE_S, EST_LOAD_MB_S = 10.0, 18.0
+EST_RAM_BASE_GB, EST_RAM_GB_PER_TILE2 = 3.0, 0.0021
+
+
+def estimate(tiles: int, req: dict) -> dict:
+    """What a map of this size and detail costs, before building it: the most it can weigh (forest and towns cut to
+    the detail caps; a desert or open sea comes out lighter), how long the game takes to load it, the memory Unity
+    needs to build it. Calibrated on real builds (EST_* below)."""
+    caps = detail_caps(req)
+    t2 = tiles * tiles
+    nomap = EST_TERRAIN_MB * t2 + EST_TREE_MB_PER_M * caps["trees"] / 1e6 + EST_TOWN_MB_PER_K * caps["buildings"] / 1e3 + 10
+    download = nomap * EST_PACKED
+    warn = []
+    if tiles > 39:
+        warn.append("Above 200 km the map loader warns that the map is bigger than it was tested for; it still loads.")
+    if download > 1000:
+        warn.append("Downloads above about 1 GB can fail in the mod manager: pick a smaller box or less detail.")
+    ram = max(8.0, EST_RAM_BASE_GB + EST_RAM_GB_PER_TILE2 * t2)
+    if ram > 12:
+        warn.append(f"Building it needs about {ram:.0f} GB of memory.")
+    return {"detail": caps["detail"], "trees": caps["trees"], "buildings": caps["buildings"],
+            "nomapMB": round(nomap), "downloadMB": round(download), "loadS": round(EST_LOAD_BASE_S + nomap / EST_LOAD_MB_S),
+            "buildRamGB": round(ram, 1), "warnings": warn}
+
+
+MAX_TILES = 78          # 399 km, just under the loader's hard limit (400 km); it warns above 200 km (39 tiles)
 
 
 def area_problems(lat: float, lon: float, tiles: int) -> list[str]:
     probs = []
-    if not 11 <= tiles <= 51:
-        probs.append("The map must be between 11 and 51 tiles across (56 to 261 km). "
-                     "Bigger maps do not fit: the loader's limit is 400 km and Open Skies builds up to 261 km.")
+    if not 11 <= tiles <= MAX_TILES:
+        probs.append(f"The map must be between 11 and {MAX_TILES} tiles across (56 to {MAX_TILES * 5.12:.0f} km): "
+                     "the map loader's hard limit is 400 km.")
     (s, w, n, e), _ = airports.area_bounds(lat, lon, tiles)
     if n > 82 or s < -82:
         probs.append("Too close to a pole: Open Skies makes maps between 82 degrees south and north.")
@@ -317,6 +380,7 @@ class Job:
             lock.release()
             locked = False
             self.unity_stage()
+            self.pack_stage()
             self.mission_stage()
             self.set(stage="done", label="Finished", percent=100.0, detail="Your map is ready. Press Install.",
                      done=True, result=self.result())
@@ -486,6 +550,13 @@ class Job:
         self.log(f"land cover: {info}")
         if info["land"] < 0.02:
             self.note("This area is almost all sea. The map will build, but there is little land to fly over.")
+        if info["land"] > 0.995:
+            # No sea in the box (Nevada: 99.8% land): ferries, ship traffic (a 500 MB download) and ship lanes have
+            # nothing to do. The sea floor step still runs; it is quick and covers lakes.
+            self.cfg["openSkies"]["shipLanes"] = False
+            self.cfg["openSkies"]["noSea"] = True
+            self.save_cfg()
+            self.note("No sea in this area: the ship-traffic download and ship lanes are skipped.")
         if info["desert"] > 0.45:
             self.cfg["bareGround"] = "desert"
             self.save_cfg()
@@ -535,7 +606,7 @@ class Job:
         return self.counts.get(kind, 0)
 
     def ferries(self):
-        if "overture" in self.state["skipped"]:
+        if "overture" in self.state["skipped"] or self.cfg["openSkies"].get("noSea"):
             return
         try:
             self.run_tool("ferries", ["fetch_ferries.py", self.cfg_path, self.ov])
@@ -681,6 +752,34 @@ class Job:
         unity.build_map(self, self.build, self.out)
         self.mark("unity")
 
+    def pack_stage(self):
+        """The .nomapz: the same build in 1 MiB Brotli chunks, about half the download (NOCustomMaps 1.4+). It carries
+        the .nomap's SHA-256 as its identity, so both register as the same cm.<mapId>.<hash8>."""
+        self.stage("pack")
+        nomap = self.out / f"{self.mid}.nomap"
+        packed = self.out / f"{self.mid}.nomapz"
+        raw = self.out / "raw" / f"{self.mid}.nomap"
+        if self.resuming and "pack" in self.done_stages() and packed.exists():
+            return
+        packed.unlink(missing_ok=True)
+        if not raw.exists():
+            self.note("The smaller .nomapz download was not made (Unity wrote no uncompressed copy); the .nomap "
+                      "works the same.")
+            self.mark("pack")
+            return
+        self.mem_check("pack", 1200)
+        tool = paths.BASE / "app" / "nomapz.py"
+        try:
+            self.run_tool("pack", [tool, "pack", raw, nomap, packed])
+            self.run_tool("pack", [tool, "check", packed, nomap])
+        except StageError as e:
+            packed.unlink(missing_ok=True)
+            self.note(f"The smaller .nomapz download could not be made ({e.title.rstrip('.')}); the .nomap works "
+                      "the same.")
+        else:
+            shutil.rmtree(self.out / "raw", ignore_errors=True)     # as big as the map again; no longer needed
+        self.mark("pack")
+
     def mission_stage(self):
         self.stage("mission")
         nomap = self.out / f"{self.mid}.nomap"
@@ -767,7 +866,10 @@ def built_map(mid: str) -> dict | None:
     previews = [f for f in ("preview.png", "roads_preview.png", "cities_preview.png", "trees_preview.png",
                             "sealanes_preview.png", "map.png")
                 if (paths.BUILD / mid / f).exists()]
-    return {"mapId": mid, "name": cfg.get("displayName", mid), "sizeMB": round(nomap.stat().st_size / 2**20),
+    packed = out / f"{mid}.nomapz"
+    ship = packed if packed.exists() else nomap
+    return {"mapId": mid, "name": cfg.get("displayName", mid), "sizeMB": round(ship.stat().st_size / 2**20),
+            "file": ship.name, "nomapMB": round(nomap.stat().st_size / 2**20),
             "prefab": prefab.read_text(encoding="utf-8").strip(), "missions": missions, "previews": previews,
             "built": time.strftime("%Y-%m-%d %H:%M", time.localtime(nomap.stat().st_mtime)),
             "airbases": len(cfg.get("airbases", [])), "folder": str(out)}
@@ -786,7 +888,8 @@ def write_readme(cfg, build, out, prefab, title, notes):
         "Airbases: " + ", ".join(f"{a['displayName']} ({a['ident']}, {a['faction']})" for a in ab),
         "",
         "Needs BepInEx 5 and NOCustomMaps 1.4 or later. Install by copying",
-        f"  {cfg['mapId']}.nomap  to  <Nuclear Option>\\BepInEx\\plugins\\NOCustomMaps\\maps\\",
+        f"  {cfg['mapId']}.nomapz (or the bigger {cfg['mapId']}.nomap, never both)  to  "
+        "<Nuclear Option>\\BepInEx\\plugins\\NOCustomMaps\\maps\\",
         *[f"  missions\\{t}\\  to  %USERPROFILE%\\AppData\\LocalLow\\Shockfront\\NuclearOption\\Missions\\"
           for t in folders],
         "(Open Skies' Install button does both.) Every player in a multiplayer game needs this exact build.",

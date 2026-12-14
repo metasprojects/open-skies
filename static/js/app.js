@@ -1,7 +1,7 @@
 /* Open Skies page: choose an area, pick airbases, build, install. Talks only to this app's local server. */
 "use strict";
 
-const TILE_M = 5120, MAX_TILES = 51, MIN_TILES = 11;
+const TILE_M = 5120, MAX_TILES = 78, MIN_TILES = 11;
 const S = { lat: null, lon: null, tiles: 51, airports: [], sel: {}, showSmall: false, setup: null,
             running: false, lastDone: null };
 const $ = (id) => document.getElementById(id);
@@ -40,7 +40,7 @@ function drawBox(corners) {
   fade.setLatLngs(approxCorners(S.lat, S.lon, S.tiles, 9000)).setStyle({ color: col });
   corner.setLatLng(c[2]).setOpacity(1);
   const km = (S.tiles * 5.12).toFixed(0);
-  label.setContent(bad && S.tiles > MAX_TILES ? `${km} km: too big (max 261 km)` : `${km} x ${km} km`);
+  label.setContent(bad && S.tiles > MAX_TILES ? `${km} km: too big (max 399 km)` : `${km} x ${km} km`);
   box.bindTooltip(label).openTooltip(L.latLng(c[1][0], (c[1][1] + c[2][1]) / 2));
 }
 
@@ -83,6 +83,30 @@ function syncSizeSelect() {
 }
 $("tilesSelect").addEventListener("change", (e) => { S.tiles = +e.target.value; drawBox(); refreshArea(); });
 
+/* ---- detail and the size meter -------------------------------------------------------------------- */
+function detailBody() {
+  const d = $("detailSelect").value;
+  return d === "custom" ? { detail: d, treesPct: +$("treesPct").value, buildingsPct: +$("buildingsPct").value } : { detail: d };
+}
+let meterSeq = 0;
+async function refreshMeter() {
+  const seq = ++meterSeq;
+  $("detailSliders").hidden = $("detailSelect").value !== "custom";
+  try {
+    const e = await api("/api/estimate", { tiles: S.tiles, ...detailBody() });
+    if (seq !== meterSeq) return;
+    $("treesVal").textContent = `up to ${(e.trees / 1e6).toFixed(1)} million`;
+    $("buildingsVal").textContent = `up to ${e.buildings.toLocaleString()}`;
+    const warn = e.warnings.map((w) => `<li>${esc(w)}</li>`).join("");
+    $("meter").innerHTML = `Download up to about <b>${e.downloadMB.toLocaleString()} MB</b> &middot; loads in about ${e.loadS} s `
+      + `&middot; needs about ${e.buildRamGB} GB of memory to build. Open sea comes out much lighter.`
+      + (warn ? `<ul class="notes">${warn}</ul>` : "");
+  } catch (err) { $("meter").textContent = ""; }
+}
+["detailSelect", "treesPct", "buildingsPct"].forEach((id) => $(id).addEventListener("input", () => { refreshMeter(); saveDraft(); }));
+$("tilesSelect").addEventListener("change", refreshMeter);
+corner.on("dragend", refreshMeter);
+
 /* ---- area check and airports ---------------------------------------------------------------------- */
 let areaSeq = 0, areaTimer = null;
 function refreshArea() {
@@ -93,10 +117,11 @@ function refreshArea() {
 async function doRefreshArea() {
   if (S.lat === null) return;
   const seq = ++areaSeq;
+  refreshMeter();
   const km = (S.tiles * 5.12).toFixed(0);
   $("areaInfo").innerHTML = `Centre <b>${S.lat.toFixed(3)}, ${S.lon.toFixed(3)}</b> &middot; <b>${km} x ${km} km</b>. Looking for airports...`;
   if (sizeBad() && S.tiles > MAX_TILES) {
-    S.problems = [`Too big: ${km} km. Open Skies builds up to 261 km (51 tiles); the loader's hard limit is 400 km. Drag the corner in or pick a size.`];
+    S.problems = [`Too big: ${km} km. The map loader's hard limit is 400 km (Open Skies builds up to 399 km, 78 tiles). Drag the corner in or pick a size.`];
     $("areaInfo").innerHTML = `Centre <b>${S.lat.toFixed(3)}, ${S.lon.toFixed(3)}</b> &middot; <b>${km} x ${km} km</b>.`;
     showProblems("areaProblems", S.problems); drawBox(); S.airports = []; renderAirports(); return;
   }
@@ -112,6 +137,7 @@ async function doRefreshArea() {
       S.sel[a.ident] = { selected: a.selected, side: a.side };
     }
     S.airports = r.airports;
+    $("preview3dBtn").hidden = !!(r.problems && r.problems.length);
     const n = r.airports.filter((a) => a.ok).length;
     $("areaInfo").innerHTML = `Centre <b>${S.lat.toFixed(3)}, ${S.lon.toFixed(3)}</b> &middot; <b>${km} x ${km} km</b> &middot; ${n} usable airport${n === 1 ? "" : "s"}. The dashed line is where the land starts sloping into the sea at the edge.`;
     renderAirports();
@@ -159,6 +185,22 @@ function setSel(a, change) {
 }
 $("showSmall").addEventListener("change", (e) => { S.showSmall = e.target.checked; renderAirports(); });
 
+/* ---- 3D preview ----------------------------------------------------------------------------------- */
+$("preview3dBtn").addEventListener("click", async () => {
+  if (S.lat === null || !window.OpenSkies3D) return;
+  const b = $("preview3dBtn"), label = b.textContent;
+  b.disabled = true; b.textContent = "Loading terrain..."; $("preview3dMsg").textContent = "";
+  try {
+    const d = await api("/api/preview3d", { lat: S.lat, lon: S.lon, tiles: S.tiles });
+    const aps = S.airports.filter((a) => a.selected).map((a) => ({ name: a.short || a.name, x: a.x, z: a.z, side: a.side }));
+    window.OpenSkies3D.open(d, { title: $("mapName").value.trim(), airports: aps });
+  } catch (e) {
+    $("preview3dMsg").textContent = (e.data && e.data.error && e.data.error.title) || e.message;
+  } finally {
+    b.disabled = false; b.textContent = label;
+  }
+});
+
 /* ---- search ------------------------------------------------------------------------------------- */
 $("searchInput").addEventListener("keydown", async (e) => {
   if (e.key !== "Enter") return;
@@ -186,7 +228,7 @@ function mapId(name) {
 }
 function nameChanged() {
   const n = $("mapName").value.trim();
-  $("idNote").textContent = n ? `Map id: ${mapId(n)} (the file is ${mapId(n)}.nomap; building again under the same name replaces it)` : "";
+  $("idNote").textContent = n ? `Map id: ${mapId(n)} (the download is ${mapId(n)}.nomapz; building again under the same name replaces it)` : "";
   saveDraft();
 }
 $("mapName").addEventListener("input", nameChanged);
@@ -225,7 +267,8 @@ $("buildBtn").addEventListener("click", async () => {
   showProblems("buildProblems", []);
   if (S.lat === null) { showProblems("buildProblems", ["Choose an area first: search for a place or click the map."]); return; }
   const body = { lat: S.lat, lon: S.lon, tiles: S.tiles, name: $("mapName").value.trim(), author: $("author").value.trim(),
-    shipLanes: $("shipLanes").checked, airports: S.airports.filter((a) => a.selected).map((a) => ({ ident: a.ident, side: a.side })) };
+    shipLanes: $("shipLanes").checked, airports: S.airports.filter((a) => a.selected).map((a) => ({ ident: a.ident, side: a.side })),
+    ...detailBody() };
   try {
     await api("/api/build", body);
     $("errorBox").hidden = true;
@@ -309,11 +352,22 @@ async function loadMaps() {
       <div><code>${esc(m.prefab)}</code></div>
       <div class="muted small">Missions: ${m.missions.map(esc).join(", ") || "none"}</div>
       <div class="row"><button class="btn primary small" data-a="install" ${canInstall ? "" : "disabled title='Finish Setup first (BepInEx and NOCustomMaps)'"}>Install into the game</button>
+      <button class="btn small ghost" data-a="publish" title="A release zip, its fingerprint, a mod-manager listing and a cover picture, with the steps">Publish kit</button>
       <button class="btn small ghost" data-a="osm">Export OSM data</button><button class="btn small ghost" data-a="folder">Open folder</button></div>`;
     d.querySelectorAll("img").forEach((img) => img.addEventListener("click", () => window.open(img.src, "_blank")));
     d.querySelector('[data-a="install"]').addEventListener("click", async () => {
       try { renderCopy(await api("/api/install", { mapId: m.mapId })); poll(true); }
       catch (e) { renderCopy({ error: (e.data && e.data.error) || { title: e.message } }); }
+    });
+    d.querySelector('[data-a="publish"]').addEventListener("click", async (ev) => {
+      ev.target.disabled = true;
+      renderCopy({ done: { text: "Making the publish kit (zipping the map)..." } });
+      try {
+        const k = await api("/api/publish", { mapId: m.mapId });
+        renderCopy({ done: { text: `Publish kit ready: ${k.zip} (${k.sizeMB.toLocaleString()} MB), nomm-manifest.json, `
+          + `${k.cover ? "cover.png, " : ""}HOW-TO-PUBLISH.txt in ${k.folder}` } });
+      } catch (e) { renderCopy({ error: { title: (e.data && e.data.error) || e.message } }); }
+      ev.target.disabled = false;
     });
     d.querySelector('[data-a="osm"]').addEventListener("click", async (ev) => {
       ev.target.disabled = true;

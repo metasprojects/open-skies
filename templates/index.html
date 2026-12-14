@@ -56,14 +56,29 @@
       <div id="areaInfo" class="area-info">Search for a place or click the map.</div>
       <label class="field">Map size
         <select id="tilesSelect">
-          <option value="51" selected>261 km square (full size, 51 tiles)</option>
+          <option value="78">399 km square (78 tiles, the loader's limit)</option>
+          <option value="51" selected>261 km square (51 tiles)</option>
           <option value="39">200 km square (39 tiles)</option>
           <option value="31">159 km square (31 tiles)</option>
           <option value="21">108 km square (21 tiles, quick test)</option>
           <option value="11">56 km square (11 tiles, smallest)</option>
         </select>
       </label>
+      <label class="field">Detail
+        <select id="detailSelect">
+          <option value="showcase" selected>Showcase: every forest and town the area has</option>
+          <option value="balanced">Balanced: runs better on mid-range PCs</option>
+          <option value="light">Light: big boxes and slower PCs</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <div id="detailSliders" hidden>
+        <label class="field slider">Trees <input type="range" id="treesPct" min="0" max="100" step="5" value="87"><span id="treesVal" class="muted small"></span></label>
+        <label class="field slider">Town buildings <input type="range" id="buildingsPct" min="0" max="100" step="5" value="75"><span id="buildingsVal" class="muted small"></span></label>
+      </div>
+      <div id="meter" class="meter muted small"></div>
       <ul id="areaProblems" class="problems" hidden></ul>
+      <div class="row"><button type="button" class="btn small" id="preview3dBtn" hidden title="See the real terrain in 3D before building">3D preview</button><span id="preview3dMsg" class="area-info"></span></div>
     </section>
 
     <section class="panel" id="airportCard">
@@ -148,7 +163,9 @@
   </div>
 </dialog>
 
+<script type="importmap">{"imports": {"three": "/static/vendor/three/three.module.js"}}</script>
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/js/app.js"></script>
+<script type="module" src="/static/js/preview3d.js"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 
+import requests
 from flask import Flask, jsonify, render_template, request, send_file
 
 from . import airports, build, downloads, install, paths, report, setup_checks, unity, updates
@@ -140,6 +141,37 @@ def area():
     rows = [] if probs else airports.in_area(lat, lon, tiles)
     return jsonify({"problems": probs, "corners": corners, "bounds": [s, w, n, e], "airports": rows,
                     "sizeKm": round(tiles * 5.12, 2)})
+
+
+@app.route("/api/publish", methods=["POST"])
+def publish_kit():
+    from . import publish
+    b = request.get_json(force=True)
+    try:
+        return jsonify(publish.make_kit(b["mapId"], b.get("githubOwner", ""), b.get("githubRepo", "")))
+    except (ValueError, OSError) as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/estimate", methods=["POST"])
+def estimate():
+    b = request.get_json(force=True)
+    return jsonify(build.estimate(int(b.get("tiles", 51)), b))
+
+
+@app.route("/api/preview3d", methods=["POST"])
+def preview_3d():
+    b = request.get_json(force=True)
+    lat, lon, tiles = float(b["lat"]), float(b["lon"]), int(b.get("tiles", 51))
+    probs = build.area_problems(lat, lon, tiles)
+    if probs:
+        return jsonify({"error": {"title": probs[0]}}), 400
+    from . import preview3d
+    try:
+        return jsonify(preview3d.heights(lat, lon, tiles))
+    except requests.RequestException:
+        return jsonify({"error": {"title": "Couldn't download the terrain for the preview. Check the internet "
+                                           "connection and try again."}}), 502
 
 
 @app.route("/api/draft", methods=["GET", "POST"])

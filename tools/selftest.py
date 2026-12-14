@@ -93,7 +93,8 @@ with tempfile.TemporaryDirectory(dir=ROOT / "cache") as tmp:
                                   "cm.test.00000000", "a note")))
 
 # 7. Area limits.
-check("too big refused", bool(build.area_problems(35, 25, 60)))
+check("too big refused", bool(build.area_problems(35, 25, 79)))
+check("399 km allowed", not build.area_problems(35, 25, 78))
 check("polar refused", bool(build.area_problems(85, 25, 51)))
 check("antimeridian refused", bool(build.area_problems(0, 179.5, 51)))
 check("Crete accepted", build.area_problems(35.25, 24.9, 51) == [])
@@ -222,6 +223,22 @@ if (tb / "heights.npy").exists() and (paths.MAPS / "resume-test" / "map.json").e
         check("map README lists every mission", all(f"missions\\{t}\\" in text for t in res.get("made", ["?"])))
 else:
     print("skip extra missions (no data\\build\\resume-test on this machine)")
+
+# .nomapz: pack a bundle-sized fake, pass the loader's checks, decode back to the same bytes.
+with tempfile.TemporaryDirectory(dir=ROOT / "cache") as tmp:
+    import os, subprocess as sp
+    from app import nomapz
+    raw, nm, nz = Path(tmp) / "raw.nomap", Path(tmp) / "m.nomap", Path(tmp) / "m.nomapz"
+    raw.write_bytes((b"UnityFS tile " * 300000) + os.urandom(700000))
+    nm.write_bytes(b"lz4 stand-in")
+    r = sp.run([sys.executable, str(ROOT / "app" / "nomapz.py"), "pack", str(raw), str(nm), str(nz)],
+               capture_output=True, text=True)
+    hdr, probs = nomapz.check(nz, nm)
+    import brotli
+    with open(nz, "rb") as f:
+        back = b"".join(brotli.decompress((f.seek(o), f.read(n))[1]) for o, n in hdr["index"])
+    check(".nomapz packs, passes the loader's checks and decodes back", r.returncode == 0 and not probs
+          and back == raw.read_bytes() and nz.stat().st_size < raw.stat().st_size, probs or r.stderr[-200:])
 
 print("\nALL OK" if not fails else f"\n{len(fails)} FAILED: {fails}")
 sys.exit(1 if fails else 0)
