@@ -24,7 +24,7 @@ LOGS = BASE / "logs"
 CONFIG = BASE / "config.json"
 
 APP_NAME = "Open Skies"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.2.1"
 GAME_APPID = "2168680"
 GAME_EXE = "NuclearOption.exe"
 UNITY_VERSION = "2022.3.62f2"
@@ -144,6 +144,41 @@ def nocustommaps_dll(game: Path | None) -> Path | None:
         if p.exists():
             return p
     return None
+
+
+# The first NOCustomMaps that loads maps on game 0.35 (Unity 6); older ones load none.
+NOCUSTOMMAPS_MIN = "1.5.0"
+
+
+def version_tuple(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
+
+
+def nocustommaps_version(dll: Path | None) -> str | None:
+    """The version stamped in a NOCustomMaps.dll (its ProductVersion, e.g. 1.5.0), or None if it can't be read."""
+    if not dll:
+        return None
+    try:
+        data = dll.read_bytes()
+    except OSError:
+        return None
+    key = "ProductVersion\0".encode("utf-16-le")
+    i = data.find(key)
+    if i < 0:
+        return None
+    j = i + len(key)
+    j += (-j) % 4   # the value starts on a 4-byte boundary
+    value = data[j:j + 64].decode("utf-16-le", "ignore").lstrip("\0").split("\0")[0].strip()
+    return value if re.match(r"^\d+(\.\d+)*", value) else None
+
+
+def nocustommaps_ok(game: Path | None) -> bool:
+    """NOCustomMaps is installed and new enough for this game. A build whose version can't be read is left alone."""
+    dll = nocustommaps_dll(game)
+    if not dll:
+        return False
+    v = nocustommaps_version(dll)
+    return v is None or version_tuple(v) >= version_tuple(NOCUSTOMMAPS_MIN)
 
 
 def maps_dir(game: Path) -> Path:

@@ -9,10 +9,13 @@ from pathlib import Path
 from . import paths
 
 # Pinned, checked by SHA-256 before anything is unpacked.
-BEPINEX = {"url": "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.4/BepInEx_win_x64_5.4.23.4.zip",
-           "sha256": "f881201b79da03e513bf97cdf39607ffa7f9e0d31a519b1aeeca8eb60f8309e7", "version": "5.4.23.4"}
-NOCUSTOMMAPS = {"url": "https://github.com/BatongMaster/NOCustomMaps/releases/download/v1.4.2/NOCustomMaps-1.4.2.zip",
-                "sha256": "1258bb9bd9c58ed8a71b5abf05b4002c09f301fd830e34ffb364f9f45233736f", "version": "1.4.2"}
+# 5.4.23.5 fixed BepInEx's log writer on Unity 6, which Nuclear Option uses from 0.35.
+BEPINEX = {"url": "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x64_5.4.23.6.zip",
+           "sha256": "6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755", "version": "5.4.23.6"}
+# NOCustomMaps for game 0.35 (Unity 6): Meta's build of the same change as the pull request to BatongMaster/NOCustomMaps,
+# until a BatongMaster release has it. 1.4.2 and older load no maps on game 0.35.
+NOCUSTOMMAPS = {"url": "https://github.com/metasprojects/NOCustomMaps/releases/download/v1.5.0-meta.1/NOCustomMaps-1.5.0.zip",
+                "sha256": "6f882b3d116b04ae8b71d369d21103c14e4b2c67e934508f5279d62210f6fe81", "version": "1.5.0"}
 # Unity's installer for 64-bit Windows (the old UnityHubSetup.exe name answers 404 since the arm64 split).
 UNITY_HUB_SETUP = "https://public-cdn.cloud.unity3d.com/hub/prod/UnityHubSetup-x64.exe"
 

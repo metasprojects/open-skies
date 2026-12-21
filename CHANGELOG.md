@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (release candidate, 2026-12-21)
+
+- **Nuclear Option 0.35.** The game moved to Unity 6 and NOCustomMaps 1.4.2 loads no maps on it. Install mods now
+  puts in NOCustomMaps 1.5.0 (the update for game 0.35), and **updates an older NOCustomMaps where it is** (no second
+  copy). Setup shows the installed loader's version and says when it's too old.
+- BepInEx 5.4.23.6 (5.4.23.5 and later write their log on Unity 6).
+- Published maps list game 0.35.3 and need NOCustomMaps 1.5.0 or later.
+- Maps made with earlier versions don't need rebuilding: they load on game 0.35 with the new loader.
+
 ## 0.2.0 (release candidate, 2026-12-13)
 
 - **3D preview** before you build: the box's real terrain in 3D, a height slider, spin, and the chosen airbases as

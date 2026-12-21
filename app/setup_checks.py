@@ -4,6 +4,16 @@ from __future__ import annotations
 from . import downloads, paths, unity
 
 
+def _loader_detail(game) -> str:
+    dll = paths.nocustommaps_dll(game)
+    if not dll:
+        return ""
+    v = paths.nocustommaps_version(dll)
+    if v and not paths.nocustommaps_ok(game):
+        return f"Version {v} is installed: too old for this version of the game (it loads no maps). Install mods updates it."
+    return f"Version {v}" if v else str(dll)
+
+
 def checks(deep: bool = False) -> dict:
     game = paths.game_dir()
     hub = paths.unity_hub()
@@ -20,12 +30,14 @@ def checks(deep: bool = False) -> dict:
          "fix": "Install Nuclear Option from Steam, then press Check again. If it is installed somewhere Steam "
                 "doesn't list, choose its folder with Change game folder.", "action": "pick-game"},
         {"id": "bepinex", "ok": paths.bepinex_ok(game), "label": "BepInEx 5 (mod loader)",
-         "fix": "Press Install mods (the game must be closed). Or by hand: unzip BepInEx_win_x64_5.4.23.4.zip from "
+         "fix": "Press Install mods (the game must be closed). Or by hand: unzip BepInEx_win_x64_5.4.23.6.zip from "
                 "github.com/BepInEx/BepInEx/releases into the Nuclear Option folder.",
          "action": "install-mods" if game else None},
-        {"id": "nocustommaps", "ok": bool(paths.nocustommaps_dll(game)), "label": "NOCustomMaps (map loader)",
-         "fix": "Press Install mods. Or by hand: put NOCustomMaps.dll from github.com/BatongMaster/NOCustomMaps/"
-                "releases in Nuclear Option\\BepInEx\\plugins\\NOCustomMaps\\.",
+        {"id": "nocustommaps", "ok": paths.nocustommaps_ok(game), "label": "NOCustomMaps (map loader)",
+         "detail": _loader_detail(game),
+         "fix": f"Press Install mods (the game must be closed). Or by hand: put NOCustomMaps.dll "
+                f"{paths.NOCUSTOMMAPS_MIN} or newer (github.com/metasprojects/NOCustomMaps/releases) in "
+                "Nuclear Option\\BepInEx\\plugins\\NOCustomMaps\\, replacing the old one.",
          "action": "install-mods" if game else None},
         {"id": "hub", "ok": bool(hub), "label": "Unity Hub",
          "fix": "Press Get Unity Hub (it downloads Unity's installer and starts it), or install it from "
@@ -34,7 +46,7 @@ def checks(deep: bool = False) -> dict:
          "fix": "Open Unity Hub and sign in with a free Unity account; accept the free Unity Personal licence when "
                 "asked. This is the one step Unity makes you do by hand. Then press Check again.",
          "action": "open-hub" if hub else None},
-        {"id": "editor", "ok": bool(editor), "label": f"Unity {paths.UNITY_VERSION} (the game's version)",
+        {"id": "editor", "ok": bool(editor), "label": f"Unity {paths.UNITY_VERSION} (builds the maps)",
          "detail": str(editor) if editor else ("Installing: " + (inst["lines"][-1] if inst["lines"] else "starting")
                                               if inst["running"] else ""),
          "fix": f"Press Install Unity (about 4 GB, 10-30 minutes). Or in Unity Hub: Installs > Install Editor > "

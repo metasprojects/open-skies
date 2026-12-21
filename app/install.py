@@ -1,7 +1,8 @@
 """Putting things into the game: BepInEx and NOCustomMaps (once), then each finished map and its mission.
 
 Downloads are pinned and checked by SHA-256 before anything is unpacked. Nothing is installed while the game is
-running, and only files Open Skies made are ever replaced.
+running, and only files Open Skies made are ever replaced (and an old NOCustomMaps.dll that can't load maps on this game
+version, which is updated in place).
 """
 from __future__ import annotations
 
@@ -49,7 +50,7 @@ def _safe_extract(z: zipfile.ZipFile, dest: Path, prefix: str = "") -> int:
 
 
 def install_mods() -> list[str]:
-    """BepInEx 5 and NOCustomMaps, if either is missing. Returns what was done, in plain words."""
+    """BepInEx 5 and NOCustomMaps, if either is missing (or NOCustomMaps is too old). Returns what was done, in plain words."""
     game = _need_game()
     if game_running():
         raise InstallError("Nuclear Option is running.", "Close the game, then press Install again.")
@@ -61,13 +62,17 @@ def install_mods() -> list[str]:
         with zipfile.ZipFile(z) as zf:
             _safe_extract(zf, game)
         done.append(f"Installed BepInEx {downloads.BEPINEX['version']} into {game}")
-    if not paths.nocustommaps_dll(game):
+    if not paths.nocustommaps_ok(game):
+        # Missing, or too old to load maps on this game version: an old one is updated where it is (no second copy).
+        old = paths.nocustommaps_dll(game)
+        old_version = paths.nocustommaps_version(old)
         z = downloads.fetch(downloads.NOCUSTOMMAPS["url"], dl / Path(downloads.NOCUSTOMMAPS["url"]).name,
                             sha256=downloads.NOCUSTOMMAPS["sha256"])
-        target = game / "BepInEx" / "plugins" / "NOCustomMaps"
+        target = old.parent if old else game / "BepInEx" / "plugins" / "NOCustomMaps"
         with zipfile.ZipFile(z) as zf:
             _safe_extract(zf, target)
-        done.append(f"Installed NOCustomMaps {downloads.NOCUSTOMMAPS['version']} (MIT, by BatongMaster)")
+        what = f"Updated NOCustomMaps {old_version} to" if old else "Installed NOCustomMaps"
+        done.append(f"{what} {downloads.NOCUSTOMMAPS['version']} (MIT, by BatongMaster; game 0.35 update by Meta)")
     paths.maps_dir(game).mkdir(parents=True, exist_ok=True)
     return done or ["BepInEx and NOCustomMaps were already installed."]
 

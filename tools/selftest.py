@@ -240,5 +240,27 @@ with tempfile.TemporaryDirectory(dir=ROOT / "cache") as tmp:
     check(".nomapz packs, passes the loader's checks and decodes back", r.returncode == 0 and not probs
           and back == raw.read_bytes() and nz.stat().st_size < raw.stat().st_size, probs or r.stderr[-200:])
 
+# NOCustomMaps version: read from the DLL's version resource; older than 1.5.0 (game 0.35) is not ok.
+with tempfile.TemporaryDirectory(dir=ROOT / "cache") as tmp:
+    from app import paths
+
+    def fake_loader(game: Path, version: str | None, folder: str = "NOCustomMaps") -> Path:
+        dll = game / "BepInEx" / "plugins" / folder / "NOCustomMaps.dll"
+        dll.parent.mkdir(parents=True, exist_ok=True)
+        res = b"" if version is None else "ProductVersion\0".encode("utf-16-le") + b"\0\0" + (version + "\0").encode("utf-16-le")
+        dll.write_bytes(b"MZ" + b"\0" * 64 + res + b"\0" * 16)
+        return dll
+
+    g = Path(tmp) / "game"
+    old = fake_loader(g, "1.4.2", "SomeModManager-NOCustomMaps")
+    check("loader 1.4.2 is read and is too old", paths.nocustommaps_version(old) == "1.4.2" and not paths.nocustommaps_ok(g),
+          paths.nocustommaps_version(old))
+    fake_loader(g, "1.5.0", "SomeModManager-NOCustomMaps")
+    check("loader 1.5.0 is new enough", paths.nocustommaps_ok(g))
+    fake_loader(g, "1.10.0", "SomeModManager-NOCustomMaps")
+    check("loader 1.10.0 is new enough (numbers, not text)", paths.nocustommaps_ok(g))
+    fake_loader(g, None, "SomeModManager-NOCustomMaps")
+    check("a loader without a version is left alone", paths.nocustommaps_ok(g) and paths.nocustommaps_version(old) is None)
+
 print("\nALL OK" if not fails else f"\n{len(fails)} FAILED: {fails}")
 sys.exit(1 if fails else 0)

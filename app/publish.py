@@ -18,8 +18,8 @@ from pathlib import Path
 
 from . import paths
 
-GAME_VERSION = "0.34.6"
-LOADER_MIN = "1.4.2"
+GAME_VERSION = "0.35.3"
+LOADER_MIN = paths.NOCUSTOMMAPS_MIN  # the first NOCustomMaps that loads maps on game 0.35 (Unity 6)
 
 
 def _sha256(path: Path) -> str:
