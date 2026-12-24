@@ -261,6 +261,16 @@ with tempfile.TemporaryDirectory(dir=ROOT / "cache") as tmp:
     check("loader 1.10.0 is new enough (numbers, not text)", paths.nocustommaps_ok(g))
     fake_loader(g, None, "SomeModManager-NOCustomMaps")
     check("a loader without a version is left alone", paths.nocustommaps_ok(g) and paths.nocustommaps_version(old) is None)
+    check("a loader without a version is not updated", not paths.nocustommaps_older_than(g, "1.5.1"))
+    fake_loader(g, "1.5.0", "SomeModManager-NOCustomMaps")
+    check("loader 1.5.0 is updated to 1.5.1", paths.nocustommaps_older_than(g, "1.5.1"))
+    fake_loader(g, "1.5.1", "SomeModManager-NOCustomMaps")
+    check("loader 1.5.1 is left as it is", not paths.nocustommaps_older_than(g, "1.5.1"))
+    fake_loader(g, "1.10.0", "SomeModManager-NOCustomMaps")
+    check("a newer loader (1.10.0) is never downgraded", not paths.nocustommaps_older_than(g, "1.5.1"))
+    from app import downloads
+    check("Install mods ships NOCustomMaps 1.5.1", downloads.NOCUSTOMMAPS["version"] == "1.5.1"
+          and downloads.NOCUSTOMMAPS["url"].endswith("/v1.5.1-meta.1/NOCustomMaps-1.5.1.zip"))
 
 print("\nALL OK" if not fails else f"\n{len(fails)} FAILED: {fails}")
 sys.exit(1 if fails else 0)

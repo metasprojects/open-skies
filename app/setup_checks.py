@@ -11,6 +11,8 @@ def _loader_detail(game) -> str:
     v = paths.nocustommaps_version(dll)
     if v and not paths.nocustommaps_ok(game):
         return f"Version {v} is installed: too old for this version of the game (it loads no maps). Install mods updates it."
+    if paths.nocustommaps_older_than(game, downloads.NOCUSTOMMAPS["version"]):
+        return f"Version {v}. Install mods updates it to {downloads.NOCUSTOMMAPS['version']} (fixes for this version of the game)."
     return f"Version {v}" if v else str(dll)
 
 

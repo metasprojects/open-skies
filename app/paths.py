@@ -24,7 +24,7 @@ LOGS = BASE / "logs"
 CONFIG = BASE / "config.json"
 
 APP_NAME = "Open Skies"
-APP_VERSION = "0.2.1"
+APP_VERSION = "0.2.2"
 GAME_APPID = "2168680"
 GAME_EXE = "NuclearOption.exe"
 UNITY_VERSION = "2022.3.62f2"
@@ -179,6 +179,13 @@ def nocustommaps_ok(game: Path | None) -> bool:
         return False
     v = nocustommaps_version(dll)
     return v is None or version_tuple(v) >= version_tuple(NOCUSTOMMAPS_MIN)
+
+
+def nocustommaps_older_than(game: Path | None, version: str) -> bool:
+    """An installed NOCustomMaps whose version reads older than `version` (the one Open Skies installs). A build whose
+    version can't be read is left alone."""
+    v = nocustommaps_version(nocustommaps_dll(game))
+    return bool(v) and version_tuple(v) < version_tuple(version)
 
 
 def maps_dir(game: Path) -> Path:

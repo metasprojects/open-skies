@@ -73,7 +73,8 @@ def main() -> int:
     step(4, "BepInEx and NOCustomMaps (the mod loader and the map loader)")
     if not game:
         say("      skipped - no game folder.")
-    elif paths.bepinex_ok(game) and paths.nocustommaps_ok(game):
+    elif (paths.bepinex_ok(game) and paths.nocustommaps_ok(game)
+          and not paths.nocustommaps_older_than(game, downloads.NOCUSTOMMAPS["version"])):
         say(f"      both installed ({paths.nocustommaps_dll(game)}, version {paths.nocustommaps_version(paths.nocustommaps_dll(game)) or 'unknown'})")
     elif a.no_mods:
         say("      missing; not installed (--no-mods).")

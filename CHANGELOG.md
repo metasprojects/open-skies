@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 (release candidate, 2026-12-23)
+
+- **NOCustomMaps 1.5.1.** Install mods puts in NOCustomMaps 1.5.1 and updates 1.5.0 where it is. 1.5.1 switches back
+  on what 1.5.0 had to leave off on game 0.35: raised lakes are water again, AI aircraft follow the ground, AI road
+  routes are fast on big maps, the HUD landing guide shows from far out, and custom maps show in the mission editor's
+  New Mission panel. A newer loader is never replaced with an older one.
+
 ## 0.2.1 (release candidate, 2026-12-21)
 
 - **Nuclear Option 0.35.** The game moved to Unity 6 and NOCustomMaps 1.4.2 loads no maps on it. Install mods now
